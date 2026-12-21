@@ -17,6 +17,7 @@
 #include "nav2_behaviors/plugins/assisted_teleop.hpp"
 #include "nav2_ros_common/node_utils.hpp"
 #include "nav2_util/geometry_utils.hpp"
+#include "nav2_ros_common/validate_messages.hpp"
 
 namespace nav2_behaviors
 {
@@ -46,10 +47,18 @@ void AssistedTeleop::onConfigure()
     node,
     cmd_vel_teleop,
     [&](const geometry_msgs::msg::Twist::ConstSharedPtr & msg) {
+      if (!nav2::validateMsg(*msg)) {
+        RCLCPP_ERROR(logger_, "Received cmd_vel_teleop message is malformed. Rejecting.");
+        return;
+      }
       teleop_twist_.twist = *msg;
       teleop_twist_.header.stamp = clock_->now();
       received_first_command_ = true;
     }, [&](const geometry_msgs::msg::TwistStamped::ConstSharedPtr & msg) {
+      if (!nav2::validateMsg(*msg)) {
+        RCLCPP_ERROR(logger_, "Received cmd_vel_teleop message is malformed. Rejecting.");
+        return;
+      }
       teleop_twist_ = *msg;
       received_first_command_ = true;
     });
@@ -84,7 +93,6 @@ ResultStatus AssistedTeleop::onCycleUpdate()
 
   rclcpp::Duration time_remaining = end_time_ - this->clock_->now();
   if (time_remaining.seconds() < 0.0 && command_time_allowance_.seconds() > 0.0) {
-    stopRobot();
     std::string error_msg = "Exceeded time allowance before reaching the " + behavior_name_ +
       "goal - Exiting " + behavior_name_;
     RCLCPP_WARN_STREAM(logger_, error_msg.c_str());
@@ -99,7 +107,6 @@ ResultStatus AssistedTeleop::onCycleUpdate()
 
   // teleop source stopped publishing (operator released input, node or link died)
   if (isTeleopCommandStale(this->clock_->now())) {
-    stopRobot();
     std::string error_msg = "No teleop command received within teleop_command_timeout (" +
       std::to_string(teleop_command_timeout_) + " s) - Exiting " + behavior_name_;
     RCLCPP_WARN_STREAM(logger_, error_msg.c_str());
@@ -108,11 +115,10 @@ ResultStatus AssistedTeleop::onCycleUpdate()
   }
 
   geometry_msgs::msg::PoseStamped current_pose;
-  if (!nav2_util::getCurrentPose(
-      current_pose, *tf_, local_frame_, robot_base_frame_,
-      transform_tolerance_))
-  {
-    std::string error_msg = "Current robot pose is not available for " + behavior_name_;
+  std::string tf_error;
+  if (!getLatestPose(current_pose, &tf_error)) {
+    std::string error_msg = "Current robot pose is not available for " + behavior_name_ + ": " +
+      tf_error;
     RCLCPP_ERROR_STREAM(logger_, error_msg.c_str());
     return ResultStatus{Status::FAILED, AssistedTeleopActionResult::TF_ERROR, error_msg};
   }
@@ -120,12 +126,13 @@ ResultStatus AssistedTeleop::onCycleUpdate()
   geometry_msgs::msg::Pose projected_pose = current_pose.pose;
 
   auto scaled_twist = std::make_unique<geometry_msgs::msg::TwistStamped>(teleop_twist_);
+  bool fetch_data = true;
   for (double time = simulation_time_step_; time < projection_time_;
     time += simulation_time_step_)
   {
     projected_pose = projectPose(projected_pose, teleop_twist_.twist, simulation_time_step_);
 
-    if (!local_collision_checker_->isCollisionFree(projected_pose)) {
+    if (!local_collision_checker_->isCollisionFree(projected_pose, fetch_data)) {
       if (time == simulation_time_step_) {
         RCLCPP_DEBUG_STREAM_THROTTLE(
           logger_,
@@ -149,6 +156,7 @@ ResultStatus AssistedTeleop::onCycleUpdate()
         break;
       }
     }
+    fetch_data = false;
   }
   vel_pub_->publish(std::move(scaled_twist));
 

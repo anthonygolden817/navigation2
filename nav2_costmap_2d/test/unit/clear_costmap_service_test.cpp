@@ -19,7 +19,12 @@
 #include <string>
 #include <vector>
 
-#include <rclcpp/rclcpp.hpp>
+#include "nav2_ros_common/transform_manager.hpp"
+#include "rclcpp/executors.hpp"
+#include "rclcpp/future_return_code.hpp"
+#include "rclcpp/logging.hpp"
+#include "rclcpp/time.hpp"
+#include "rclcpp/utilities.hpp"
 #include "nav2_msgs/srv/clear_entire_costmap.hpp"
 #include "nav2_msgs/srv/clear_costmap_around_pose.hpp"
 #include "nav2_msgs/srv/clear_costmap_around_robot.hpp"
@@ -27,7 +32,6 @@
 #include "nav2_costmap_2d/cost_values.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "nav2_costmap_2d/costmap_layer.hpp"
-#include "nav2_ros_common/tf2_factories.hpp"
 
 using namespace std::chrono_literals;
 
@@ -50,13 +54,13 @@ protected:
     costmap_ = std::make_shared<nav2_costmap_2d::Costmap2DROS>("costmap");
 
     // Send identity transform to ensure costmap can transform robot poses during service calls
-    auto tf_broadcaster = nav2::create_static_transform_broadcaster(costmap_);
+    auto transform_manager = nav2::create_transform_manager(costmap_, false);
     geometry_msgs::msg::TransformStamped transform;
     transform.header.frame_id = "map";
     transform.child_frame_id = "base_link";
     transform.header.stamp = costmap_->now();
     transform.transform.rotation.w = 1.0;
-    tf_broadcaster->sendTransform(transform);
+    transform_manager->sendStaticTransform(transform);
 
     clear_costmap_client_ = costmap_->create_client<ServiceT>(service_name_);
     costmap_->on_configure(rclcpp_lifecycle::State());
@@ -151,7 +155,8 @@ private:
   void waitForTransform()
   {
     auto transformAvailable = [this]()-> bool {
-        return costmap_->getTfBuffer()->canTransform("map", "base_link", rclcpp::Time(0), 1s);
+        return costmap_->getTransformManager()->getStampedTransform(
+          "map", "base_link", rclcpp::Time(0), 1.0).has_value();
       };
 
     rclcpp::Time start_time = costmap_->now();

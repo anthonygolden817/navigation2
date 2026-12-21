@@ -24,8 +24,13 @@
 #include "nav2_core/controller_exceptions.hpp"
 #include "nav2_ros_common/lifecycle_node.hpp"
 #include "nav2_controller/controller_server.hpp"
-#include "rclcpp/rclcpp.hpp"
-#include "nav2_ros_common/tf2_factories.hpp"
+#include "rclcpp/executors.hpp"
+#include "rclcpp/parameter.hpp"
+#include "rclcpp/parameter_client.hpp"
+#include "rclcpp/parameter_value.hpp"
+#include "rclcpp/node_options.hpp"
+#include "rclcpp/utilities.hpp"
+#include "nav2_ros_common/transform_manager.hpp"
 
 class ControllerServerShim : public nav2_controller::ControllerServer
 {
@@ -39,7 +44,7 @@ public:
     transformedPlanAndGoal(current_robot_pose);
   }
   geometry_msgs::msg::PoseStamped callGetCurrentRobotPose() {return getCurrentRobotPose();}
-  nav2::TransformBuffer & getTfBuffer() {return *costmap_ros_->getTfBuffer();}
+  nav2::TransformManager & getTransformManager() {return *costmap_ros_->getTransformManager();}
 };
 
 TEST(ControllerServerTest, TransformedPlanAndGoalThrowsOnTfFailure)
@@ -64,7 +69,7 @@ TEST(ControllerServerTest, TransformedPlanAndGoalThrowsOnTfFailure)
   tf_msg.header.frame_id = "map";
   tf_msg.child_frame_id = "base_link";
   tf_msg.transform.rotation.w = 1.0;
-  server->getTfBuffer().setTransform(tf_msg, "test", true);
+  server->getTransformManager().getRawBuffer()->setTransform(tf_msg, "test", true);
 
   geometry_msgs::msg::PoseStamped current_robot_pose;
   current_robot_pose.header.stamp = server->now();
@@ -100,7 +105,7 @@ TEST(ControllerServerTest, RejectsStaleRobotPoseTransform)
   tf_msg.header.frame_id = "map";
   tf_msg.child_frame_id = "base_link";
   tf_msg.transform.rotation.w = 1.0;
-  server->getTfBuffer().setTransform(tf_msg, "test", false);
+  server->getTransformManager().getRawBuffer()->setTransform(tf_msg, "test", false);
 
   try {
     server->callGetCurrentRobotPose();
@@ -112,7 +117,7 @@ TEST(ControllerServerTest, RejectsStaleRobotPoseTransform)
   }
 
   tf_msg.header.stamp = server->now();
-  server->getTfBuffer().setTransform(tf_msg, "test", false);
+  server->getTransformManager().getRawBuffer()->setTransform(tf_msg, "test", false);
   EXPECT_NO_THROW(server->callGetCurrentRobotPose());
   server->cleanup();
 }
@@ -140,7 +145,7 @@ TEST(ControllerServerTest, SkipsRobotPoseTransformStalenessCheckWhenDisabled)
   tf_msg.header.frame_id = "map";
   tf_msg.child_frame_id = "base_link";
   tf_msg.transform.rotation.w = 1.0;
-  server->getTfBuffer().setTransform(tf_msg, "test", false);
+  server->getTransformManager().getRawBuffer()->setTransform(tf_msg, "test", false);
 
   EXPECT_NO_THROW(server->callGetCurrentRobotPose());
   server->cleanup();
