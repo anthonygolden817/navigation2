@@ -251,7 +251,6 @@ void ObstacleLayer::onInitialize()
         node, transform_tolerance);
 
       auto projector = std::make_shared<laser_geometry::LaserProjection>();
-      projectors_.push_back(projector);
 
       if (inf_is_valid) {
         filter->registerCallback(
