@@ -27,13 +27,12 @@
 #include "nav2_core/goal_checker.hpp"
 #include "nav2_core/path_handler.hpp"
 #include "nav2_costmap_2d/costmap_2d_ros.hpp"
-#include "nav2_ros_common/tf2_factories.hpp"
+#include "nav2_ros_common/transform_manager.hpp"
 #include "nav2_msgs/action/follow_path.hpp"
 #include "nav2_msgs/msg/tracking_feedback.hpp"
 #include "nav2_msgs/msg/speed_limit.hpp"
 #include "nav2_ros_common/lifecycle_node.hpp"
 #include "nav2_ros_common/simple_action_server.hpp"
-#include "nav2_util/robot_utils.hpp"
 #include "nav2_util/odometry_utils.hpp"
 #include "nav2_util/twist_publisher.hpp"
 #include "pluginlib/class_loader.hpp"
@@ -115,13 +114,6 @@ protected:
 
   using Action = nav2_msgs::action::FollowPath;
   using ActionServer = nav2::SimpleActionServer<Action>;
-
-  /**
-   * @brief Goal received callback to validate a new goal before acceptance
-   * @param goal The incoming goal to validate
-   * @return true if goal should be accepted, false to reject
-   */
-  bool goalReceived(std::shared_ptr<const Action::Goal> goal);
 
   // Our action server implements the FollowPath action
   typename ActionServer::SharedPtr action_server_;
